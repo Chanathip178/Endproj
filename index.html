@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Model Bann</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+        }
+    </style>
+</head>
+
+<body>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/MTLLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lil-gui@0.17"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/RGBELoader.js"></script>
+
+    <script>
+        // ---------------- Renderer ----------------
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        // ---------------- Scene ----------------
+        const scene = new THREE.Scene();
+
+        // ---------------- Camera & Controls ----------------
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 3, 8);
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // ---------------- HDRI Environment ----------------
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+
+        let envMap;
+        new THREE.RGBELoader()
+            .setDataType(THREE.UnsignedByteType)
+            .load(
+                'https://chanathip178.github.io/Endenvi/zwartkops_start_morning_1k.hdr',
+                function (texture) {
+                    texture.mapping = THREE.EquirectangularReflectionMapping;
+                    envMap = pmremGenerator.fromEquirectangular(texture).texture;
+                    scene.environment = envMap;
+                    scene.background = envMap;
+                },
+                undefined,
+                function (err) { console.error("Error loading HDR", err); }
+            );
+
+        // ---------------- Lights ----------------
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(5, 10, 5);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 50;
+        scene.add(dirLight);
+
+        const ambient = new THREE.AmbientLight(0x404040, 0.8);
+        scene.add(ambient);
+
+        // ---------------- Ground Plane ----------------
+        const textureLoader = new THREE.TextureLoader();
+        const groundTexture = textureLoader.load("https://chanathip178.github.io/Endfloor/aerial_asphalt_01_diff_1k.jpg");
+        groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
+        groundTexture.repeat.set(1, 1);
+
+        const planeMaterial = new THREE.MeshStandardMaterial({
+            map: groundTexture,
+            roughness: 0.8,
+            metalness: 0.2
+        });
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), planeMaterial);
+        plane.rotation.x = -Math.PI / 2;
+        plane.receiveShadow = true;
+        scene.add(plane);
+
+        // ---------------- Load GLB ----------------
+        const gltfLoader = new THREE.GLTFLoader();
+        gltfLoader.load(
+            'https://chanathip178.github.io/hoooooo/RoomNamePic.glb',
+            (gltf) => {
+                const object = gltf.scene;
+                object.traverse((node) => {
+                    if (node.isMesh) {
+                        node.castShadow = true;
+                        node.receiveShadow = true;
+                    }
+                });
+                object.position.set(0, 0, 0);
+                scene.add(object);
+            },
+            undefined,
+            (err) => console.error('Error loading GLB:', err)
+        );
+
+        // ---------------- Picture with White Frame ----------------
+        const pictureTexture = textureLoader.load('https://chanathip178.github.io/hoooooo/PictureMe.jpg', (texture) => {
+            const aspectRatio = texture.image.width / texture.image.height;
+            const pictureWidth = 1.65;
+            const pictureHeight = 2.7;
+
+            // Picture plane
+            const pictureGeometry = new THREE.PlaneGeometry(pictureWidth, pictureHeight);
+            const pictureMaterial = new THREE.MeshBasicMaterial({ map: texture, side: THREE.FrontSide });
+            const pictureMesh = new THREE.Mesh(pictureGeometry, pictureMaterial);
+            pictureMesh.position.set(-2.37, 4.15, -4.255);
+            pictureMesh.rotation.y = 0; 
+            scene.add(pictureMesh);
+
+        }, undefined, (err) => {
+            console.error('Error loading picture:', err);
+        });
+
+        // ---------------- Animate ----------------
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // ---------------- Responsive ----------------
+        window.addEventListener("resize", () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+
+</html>
